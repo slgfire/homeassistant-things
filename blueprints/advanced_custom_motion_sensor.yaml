@@ -1,0 +1,246 @@
+blueprint:
+  name: Erweiterter Custom Motion Sensor (optionale Helligkeit)
+  description: "Dieser Motion Sensor basiert auf mehreren Ideen aus anderen Blueprints
+    und fügt meine eigenen Anpassungen hinzu.\n\nEingaben und Aktionen sind:\n - Lichter
+    oder Szenen einschalten, wenn Bewegung erkannt wird. Der Auslöser kann ein Bewegungsmelder
+    oder alles sein, das zwischen AN und AUS wechselt.\n - Optionale Helligkeitsprüfung:
+    nur ausführen, wenn dunkler als angegeben (falls Sensor gesetzt ist)\n - Optionale
+    Zeitfenster und Sonnenhöhensteuerung\n - Wartezeit zum Ausschalten\n - Optionale
+    Blocker-Entitäten und Ambient-Szene, Original ist verlinkt unter Quelle.\n\n"
+  domain: automation
+  source_url: https://github.com/brigger/HomeAssistant_Blueprints/blob/5bb7521cb9fe25ca9d34a408bf66c6fb5415ea6a/advanced_custom_motion_sensor.yaml
+
+  input:
+    motion_entity:
+      name: Bewegungssensor
+      description: Bewegungssensor oder eine Gruppe mit Bewegungssensoren (alles, was zwischen Ein/Aus wechselt)
+      selector:
+        entity:
+          multiple: true
+          reorder: false
+
+    light_target:
+      name: Light
+      selector:
+        target:
+          entity:
+          - domain:
+            - light
+
+    luminance_sensor:
+      name: Helligkeitssensor (optional)
+      description: Optionaler Sensor zur Bestimmung der Helligkeit. Falls leer, wird die Helligkeitsprüfung übersprungen.
+      default:
+      selector:
+        entity:
+          domain:
+          - sensor
+          device_class:
+          - illuminance
+          multiple: false
+          reorder: false
+
+    luminance_required:
+      name: Erforderliches Lux-Niveau
+      description: Lux-Stufe unterhalb derer die Automation ausgeführt wird (nur wenn ein Helligkeitssensor gesetzt ist).
+      default: 100
+      selector:
+        number:
+          min: 0.0
+          max: 1000.0
+          unit_of_measurement: lx
+          step: 1.0
+          mode: slider
+
+    no_motion_wait:
+      name: Wartezeit
+      description: Zeit, um das Licht nach der letzten erkannten Bewegung eingeschaltet zu lassen.
+      default: 120
+      selector:
+        number:
+          min: 0.0
+          max: 600.0
+          unit_of_measurement: seconds
+          mode: slider
+          step: 1.0
+
+    time_default_start:
+      name: Standardaktion nur ab dieser Uhrzeit ausführen (Optional)
+      default: 00:00:00
+      selector:
+        time: {}
+
+    time_default_end:
+      name: Standardaktion nur bis zu dieser Uhrzeit ausführen (Optional)
+      default: 00:00:00
+      selector:
+        time: {}
+
+    elevation:
+      name: Sonnenhöhe
+      description: Wählen Sie, ob geprüft werden soll, ob die Sonne über oder unter dem Horizont ist, oder ob die Aktion immer ausgelöst werden soll.
+      default: Always
+      selector:
+        select:
+          options:
+          - Always
+          - Below horizon
+          - Above horizon
+
+    elevation_adjustment:
+      name: Sonnenhöhenberechnung (Optional)
+      description: Passen Sie die Sonnenhöhe um diesen Betrag in Grad an. Nützlich, wenn Ihr Horizont nicht flach ist.
+      default: 0
+      selector:
+        number:
+          min: -90.0
+          max: 90.0
+          unit_of_measurement: degrees
+          mode: slider
+          step: 1.0
+
+    automation_blocker:
+      name: Automation Blocker (Optional)
+      description: Falls gesetzt, blockiert diese Entität die Automation basierend auf der booleschen Auswahl unten.
+      default:
+      selector:
+        entity:
+          multiple: false
+
+    automation_blocker_boolean:
+      name: Automation Blocker Chooser (Optional)
+      description: Choose whether the automation_blocker entity should be ON or OFF to allow the automation to run. 
+      default: false
+      selector:
+        boolean: {}
+
+    motion_off_blocker:
+      name: Motion-Off-Blocker (Optional)
+      description: Falls gesetzt, blockiert diese Entität die Motion-Off-Sequenz basierend auf der unten gewählten booleschen Option.
+      default:
+      selector:
+        entity:
+          multiple: false
+
+    motion_off_blocker_boolean:
+      name: Motion-Off-Blocker Auswahl (Optional)
+      description: Wählen Sie, ob die motion_off_blocker-Entität AN oder AUS sein sollte, um die Motion-Off-Sequenz auszuführen.
+      default: false
+      selector:
+        boolean: {}
+
+    scene_ambient:
+      name: Ambient-Szene (Optional)
+      description: Szene, die aktiviert wird, wenn Bewegung endet (falls kein Motion-Off-Blocker gesetzt ist oder dieser die Aktion erlaubt). Falls leer, werden die Lichter ausgeschaltet.
+      default: scene.none
+      selector:
+        entity:
+          domain:
+          - scene
+          multiple: false
+
+    time_scene_ambient_start:
+      name: Beginn des Ambient-Zeitfensters (Optional)
+      description: Uhrzeit ab der die Ambient-Szene aktiviert wird
+      default: 00:00:00
+      selector:
+        time: {}
+
+    time_scene_ambient_end:
+      name: Ende des Ambient-Zeitfensters (Optional)
+      description: Uhrzeit ab der die Ambient-Szene nicht mehr aktiviert wird
+      default: 00:00:00
+      selector:
+        time: {}
+
+mode: restart
+max_exceeded: silent
+
+variables:
+  scene_ambient: !input scene_ambient
+  automation_blocker: !input automation_blocker
+  automation_blocker_boolean: !input automation_blocker_boolean
+  motion_off_blocker: !input motion_off_blocker
+  motion_off_blocker_boolean: !input motion_off_blocker_boolean
+  elevation: !input elevation
+  elevation_adjustment: !input elevation_adjustment
+  motion_entity: !input motion_entity
+  luminance_sensor: !input luminance_sensor
+  luminance_required: !input luminance_required
+
+trigger:
+  - platform: state
+    entity_id: !input motion_entity
+    from: 'off'
+    to: 'on'
+  - platform: state
+    entity_id: !input motion_entity
+    from: 'on'
+    to: 'off'
+    for: !input no_motion_wait
+
+condition:
+  - condition: or
+    conditions:
+      - '{{ automation_blocker == none }}'
+      - '{{ automation_blocker_boolean and states[automation_blocker].state == "on" }}'
+      - '{{ not automation_blocker_boolean and states[automation_blocker].state == "off" }}'
+
+  - condition: template
+    value_template: >
+      {% if 'Always' == elevation %}
+        true
+      {% else %}
+        {% set sun_elevation = state_attr('sun.sun', 'elevation') %}
+        {% if sun_elevation is none %}
+          false
+        {% else %}
+          {% if (sun_elevation > elevation_adjustment and 'Above horizon' == elevation)
+             or (sun_elevation <= elevation_adjustment and 'Below horizon' == elevation) %}
+            true
+          {% else %}
+            false
+          {% endif %}
+        {% endif %}
+      {% endif %}
+
+action:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: '{{ trigger.to_state.state == "on" }}'
+          - condition: template
+            value_template: >
+              {% if luminance_sensor is none or luminance_sensor == '' %}
+                true
+              {% else %}
+                {% set lux = states(luminance_sensor) | float(9999) %}
+                {{ lux < luminance_required }}
+              {% endif %}
+        sequence:
+          - condition: time
+            after: !input time_default_start
+            before: !input time_default_end
+          - service: light.turn_on
+            target: !input light_target
+
+      - conditions:
+          - condition: template
+            value_template: '{{ trigger.to_state.state == "off" }}'
+          - condition: or
+            conditions:
+              - '{{ motion_off_blocker == none }}'
+              - '{{ motion_off_blocker_boolean and states[motion_off_blocker].state == "on" }}'
+              - '{{ not motion_off_blocker_boolean and states[motion_off_blocker].state == "off" }}'
+        sequence:
+          - choose:
+              - conditions:
+                  - '{{ scene_ambient != "scene.none" }}'
+                  - condition: time
+                    after: !input time_scene_ambient_start
+                    before: !input time_scene_ambient_end
+                sequence:
+                  - scene: !input scene_ambient
+            default:
+              - service: light.turn_off
+                target: !input light_target

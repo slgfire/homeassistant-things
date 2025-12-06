@@ -1,0 +1,535 @@
+blueprint:
+  name: ECO Heating Ultimate v1.2 GER
+  description: "# ECO Heizung Ultimate\nSteuere deine Thermostate und Heizpläne basierend auf verschiedenen Faktoren wie globaler Anwesenheit, 
+    Raumanwesenheit usw. \n\nFür Details siehe diesen Blogpost (Original):\nhttps://www.simon42.com/home-assistant-heizung-smart-machen-better-thermostat\n\nFunktionen:\n - Auslösen bei Anwesenheitsänderung 
+    (oder jedem anderen Input Boolean)\n - Wartezeit vor dem Abschalten\n - 
+    Komforttemperatur nur setzen, wenn Entität im gewünschten Zustand ist (optional)\n - 
+    4 Zeitfenster mit individuellen Temperatureinstellungen für verschiedene Tageszeiten (optional)\n
+    Original ist verlinkt unter Quelle.\n\n"
+  domain: automation
+  source_url: https://gist.github.com/TheRealSimon42/3b783cf34cf3185ada8dfa0ff67249c5
+  input:
+    climate_entity:
+      name: Thermostat / Klima-Entität
+      description: Das Thermostat oder die Klima-Entität für den Raum, der durch diese Automatisierung gesteuert wird.
+      selector:
+        entity:
+          domain:
+          - climate
+          reorder: false
+          multiple: false
+    presence_detector:
+      name: Anwesenheitsdetektor
+      description: Nur ausführen, wenn dieser Boolean true ist (normalerweise eine Entität, die widerspiegelt, ob jemand derzeit zu Hause ist)
+      default:
+      selector:
+        entity:
+          domain:
+          - binary_sensor
+          - input_boolean
+          reorder: false
+          multiple: false
+    no_presence_wait:
+      name: Wartezeit
+      description: Zeit zum Warten, bevor die Abwesenheitstemperatur gesetzt wird, wenn der Anwesenheitsdetektor auf false wechselt (Niemand ist mehr zu Hause).
+      default: 120
+      selector:
+        number:
+          min: 0.0
+          max: 3600.0
+          unit_of_measurement: seconds
+          step: 1.0
+          mode: slider
+    away_temprature:
+      name: Abwesenheitstemperatur
+      description: Dies ist die Temperatur, die gesetzt wird, wenn niemand zu Hause ist (Input Boolean oben)
+      default: 16
+      selector:
+        number:
+          min: 5.0
+          max: 25.0
+          step: 0.5
+          unit_of_measurement: temperature
+          mode: slider
+    eco_temprature:
+      name: Standard ECO Temperatur
+      description: Dies ist die Temperatur, die gesetzt wird, wenn jemand zu Hause ist (Input Boolean oben) und keine andere Temperatur für das gegebene Zeitfenster festgelegt ist.
+      default: 17
+      selector:
+        number:
+          min: 5.0
+          max: 25.0
+          step: 0.5
+          unit_of_measurement: temperature
+          mode: slider
+    window_contact:
+      name: Fensterkontakt (Optional)
+      description: Temperatur nicht setzen, wenn Fensterkontakt im gewählten Zustand ist (siehe nächste Eingabe)
+      default:
+      selector:
+        entity:
+          domain:
+          - binary_sensor
+          - input_boolean
+          reorder: false
+          multiple: false
+    window_contact_boolean:
+      name: Fensterkontakt Auswahlmöglichkeit (Optional)
+      description: Unerwünschter Zustand des Fensterkontakts, wähle "on" für an und "off" für aus (In den meisten Fällen wird hier "On" verwendet)
+      default: true
+      selector:
+        boolean: {}
+    automation_blocker:
+      name: Automatisierungsblocker (Optional)
+      description: Nur ausführen, wenn dieser Boolean im gewünschten Zustand ist (siehe nächste Eingabe)
+      default:
+      selector:
+        entity:
+          domain:
+          - binary_sensor
+          - input_boolean
+          reorder: false
+          multiple: false
+    automation_blocker_boolean:
+      name: Automatisierungsblocker-Wähler (Optional)
+      description: Gewünschter Zustand des Automatisierungsblockers, wähle "an" für an und "aus" für aus
+      default: false
+      selector:
+        boolean: {}
+    time_morning:
+      name: Zeit für den Morgen
+      description: Eine Zeiteingabe, die die Zeit definiert, ab der die Temperatureinstellungen
+        aktiviert werden, wenn jemand zu Hause ist.
+      default: 06:00:00
+      selector:
+        time: {}
+    morning_eco_temprature:
+      name: Morgen ECO Temperatur (Standard Temperatur)
+      description: Dies ist die Temperatur, die normalerweise für diesen Zeitrahmen gesetzt werden sollte (wenn jemand zu Hause ist).
+      default: 19
+      selector:
+        number:
+          min: 5.0
+          max: 25.0
+          step: 0.5
+          unit_of_measurement: temperature
+          mode: slider
+    morning_comfort_checker_boolean:
+      name: Komfort-Temperatur-Checker
+      description: Wenn dieser Input Boolean auf true gesetzt ist, wird die Komforttemperatur (siehe unten) im Morgen-Zeitfenster gesetzt.
+      default:
+      selector:
+        entity:
+          domain:
+          - binary_sensor
+          - input_boolean
+          reorder: false
+          multiple: false
+    morning_comfort_temprature:
+      name: Morgen Komfort Temperatur
+      description: Dies ist die Temperatur, die statt ECO Temperatur gesetzt wird,
+        wenn jemand zu Hause ist und der Input Boolean oben true ist.
+      default: 21
+      selector:
+        number:
+          min: 5.0
+          max: 25.0
+          step: 0.5
+          unit_of_measurement: temperature
+          mode: slider
+    time_day:
+      name: Zeit für den Tag
+      description: Eine Zeiteingabe, die die Zeit definiert, ab der die Temperatureinstellungen
+        aktiviert werden, wenn jemand zu Hause ist.
+      default: 09:00:00
+      selector:
+        time: {}
+    day_eco_temprature:
+      name: Tag ECO Temperatur (Standard Temperatur)
+      description: Dies ist die Temperatur, die normalerweise für diesen Zeitrahmen gesetzt werden sollte (wenn jemand zu Hause ist).
+      default: 19
+      selector:
+        number:
+          min: 5.0
+          max: 25.0
+          step: 0.5
+          unit_of_measurement: temperature
+          mode: slider
+    day_comfort_checker_boolean:
+      name: Komfort-Temperatur-Checker
+      description: Wenn dieser Input Boolean auf true gesetzt ist, wird die Komforttemperatur (siehe unten) im Tag-Zeitfenster gesetzt.
+      default:
+      selector:
+        entity:
+          domain:
+          - binary_sensor
+          - input_boolean
+          reorder: false
+          multiple: false
+    day_comfort_temprature:
+      name: Tag Komfort Temperatur
+      description: Dies ist die Temperatur, die statt ECO Temperatur gesetzt wird,
+        wenn jemand zu Hause ist und der Input Boolean oben true ist.
+      default: 21
+      selector:
+        number:
+          min: 5.0
+          max: 25.0
+          step: 0.5
+          unit_of_measurement: temperature
+          mode: slider
+    time_evening:
+      name: Zeit für den Abend
+      description: Eine Zeiteingabe, die die Zeit definiert, ab der die Temperatureinstellungen
+        aktiviert werden, wenn jemand zu Hause ist.
+      default: '17:00:00'
+      selector:
+        time: {}
+    evening_eco_temprature:
+      name: Abend ECO Temperatur (Standard Temperatur)
+      description: Dies ist die Temperatur, die normalerweise für diesen Zeitrahmen gesetzt werden sollte (wenn jemand zu Hause ist).
+      default: 19
+      selector:
+        number:
+          min: 5.0
+          max: 25.0
+          step: 0.5
+          unit_of_measurement: temperature
+          mode: slider
+    evening_comfort_checker_boolean:
+      name: Komfort-Temperatur-Checker
+      description: Wenn dieser Input Boolean auf true gesetzt ist, wird die Komforttemperatur (siehe unten) im Abend-Zeitfenster gesetzt.
+      default:
+      selector:
+        entity:
+          domain:
+          - binary_sensor
+          - input_boolean
+          reorder: false
+          multiple: false
+    evening_comfort_temprature:
+      name: Abend Komfort Temperatur
+      description: Dies ist die Temperatur, die statt ECO Temperatur gesetzt wird,
+        wenn jemand zu Hause ist und der Input Boolean oben true ist.
+      default: 20
+      selector:
+        number:
+          min: 5.0
+          max: 25.0
+          step: 0.5
+          unit_of_measurement: temperature
+          mode: slider
+    time_night:
+      name: Zeit für die Nacht
+      description: Eine Zeiteingabe, die die Zeit definiert, ab der die Temperatureinstellungen aktiviert werden, wenn jemand zu Hause ist.
+      default: '21:00:00'
+      selector:
+        time: {}
+    night_eco_temprature:
+      name: Nacht ECO Temperatur (Standard Temperatur)
+      description: Dies ist die Temperatur, die normalerweise für diesen Zeitrahmen gesetzt werden sollte (wenn jemand zu Hause ist).
+      default: 17
+      selector:
+        number:
+          min: 5.0
+          max: 25.0
+          step: 0.5
+          unit_of_measurement: temperature
+          mode: slider
+    night_comfort_checker_boolean:
+      name: Komfort-Temperatur-Checker
+      description: Wenn dieser Input Boolean auf true gesetzt ist, wird die Komforttemperatur (siehe unten) im Nacht-Zeitfenster gesetzt.
+      default:
+      selector:
+        entity:
+          domain:
+          - binary_sensor
+          - input_boolean
+          reorder: false
+          multiple: false
+    night_comfort_temprature:
+      name: Nacht Komfort Temperatur
+      description: Dies ist die Temperatur, die statt ECO Temperatur gesetzt wird,
+        wenn jemand zu Hause ist und der Input Boolean oben true ist.
+      default: 18
+      selector:
+        number:
+          min: 5.0
+          max: 25.0
+          step: 0.5
+          unit_of_measurement: temperature
+          mode: slider
+mode: restart
+max_exceeded: silent
+variables:
+  climate_entity_var: !input climate_entity
+  presence_detector: !input presence_detector
+  away_temprature: !input away_temprature
+  eco_temprature: !input eco_temprature
+  automation_blocker: !input automation_blocker
+  automation_blocker_boolean: !input automation_blocker_boolean
+  window_contact: !input window_contact
+  window_contact_boolean: !input window_contact_boolean
+  morning_eco_temprature: !input morning_eco_temprature
+  morning_comfort_temprature: !input morning_comfort_temprature
+  morning_comfort_checker_boolean: !input morning_comfort_checker_boolean
+  day_eco_temprature: !input day_eco_temprature
+  day_comfort_temprature: !input day_comfort_temprature
+  day_comfort_checker_boolean: !input day_comfort_checker_boolean
+  evening_eco_temprature: !input evening_eco_temprature
+  evening_comfort_temprature: !input evening_comfort_temprature
+  evening_comfort_checker_boolean: !input evening_comfort_checker_boolean
+  night_eco_temprature: !input night_eco_temprature
+  night_comfort_temprature: !input night_comfort_temprature
+  night_comfort_checker_boolean: !input night_comfort_checker_boolean
+trigger:
+- platform: state
+  entity_id: !input presence_detector
+  from: 'off'
+  to: 'on'
+- platform: state
+  entity_id: !input presence_detector
+  from: 'on'
+  to: 'off'
+  for: !input no_presence_wait
+- platform: time_pattern
+  minutes: /5
+- platform: time
+  at: !input time_morning
+- platform: time
+  at: !input time_day
+- platform: time
+  at: !input time_evening
+- platform: time
+  at: !input time_night
+condition:
+- condition: or
+  conditions:
+  - '{{ automation_blocker == none }}'
+  - '{{ automation_blocker_boolean and states[automation_blocker].state == ''on''
+    }}'
+  - '{{ not automation_blocker_boolean and states[automation_blocker].state == ''off''
+    }}'
+action:
+- choose:
+  - conditions:
+    - condition: or
+      conditions:
+      - '{{ window_contact != none and (window_contact_boolean and states[window_contact].state
+        == ''on'') }}'
+      - '{{ window_contact != none and (not window_contact_boolean and states[window_contact].state
+        == ''off'') }}'
+    sequence: []
+  - conditions:
+    - condition: state
+      entity_id: !input presence_detector
+      state: 'off'
+    sequence:
+    - service: climate.set_temperature
+      data:
+        temperature: !input away_temprature
+      target:
+        entity_id: !input climate_entity
+  - conditions:
+    - condition: time
+      after: !input time_morning
+      before: !input time_day
+    sequence:
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ morning_comfort_checker_boolean != none }}'
+        sequence:
+        - choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ states[morning_comfort_checker_boolean].state ==
+                ''on'' }}'
+            sequence:
+            - condition: not
+              conditions:
+              - condition: template
+                value_template: '{{ (state_attr(climate_entity_var, ''temperature'')
+                  | float(0)) == morning_comfort_temprature }}'
+            - service: climate.set_temperature
+              data:
+                temperature: !input morning_comfort_temprature
+              target:
+                entity_id: !input climate_entity
+          default:
+          - condition: not
+            conditions:
+            - condition: template
+              value_template: '{{ (state_attr(climate_entity_var, ''temperature'')
+                | float(0)) == morning_eco_temprature }}'
+          - service: climate.set_temperature
+            data:
+              temperature: !input morning_eco_temprature
+            target:
+              entity_id: !input climate_entity
+      default:
+      - condition: not
+        conditions:
+        - condition: template
+          value_template: '{{ (state_attr(climate_entity_var, ''temperature'') | float(0))
+            == morning_eco_temprature }}'
+      - service: climate.set_temperature
+        data:
+          temperature: !input morning_eco_temprature
+        target:
+          entity_id: !input climate_entity
+  - conditions:
+    - condition: time
+      after: !input time_day
+      before: !input time_evening
+    sequence:
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ day_comfort_checker_boolean != none }}'
+        sequence:
+        - choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ states[day_comfort_checker_boolean].state == ''on''
+                }}'
+            sequence:
+            - condition: not
+              conditions:
+              - condition: template
+                value_template: '{{ (state_attr(climate_entity_var, ''temperature'')
+                  | float(0)) == day_comfort_temprature }}'
+            - service: climate.set_temperature
+              data:
+                temperature: !input day_comfort_temprature
+              target:
+                entity_id: !input climate_entity
+          default:
+          - condition: not
+            conditions:
+            - condition: template
+              value_template: '{{ (state_attr(climate_entity_var, ''temperature'')
+                | float(0)) == day_eco_temprature }}'
+          - service: climate.set_temperature
+            data:
+              temperature: !input day_eco_temprature
+            target:
+              entity_id: !input climate_entity
+      default:
+      - condition: not
+        conditions:
+        - condition: template
+          value_template: '{{ (state_attr(climate_entity_var, ''temperature'') | float(0))
+            == day_eco_temprature }}'
+      - service: climate.set_temperature
+        data:
+          temperature: !input day_eco_temprature
+        target:
+          entity_id: !input climate_entity
+  - conditions:
+    - condition: time
+      after: !input time_evening
+      before: !input time_night
+    sequence:
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ evening_comfort_checker_boolean != none }}'
+        sequence:
+        - choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ states[evening_comfort_checker_boolean].state ==
+                ''on'' }}'
+            sequence:
+            - condition: not
+              conditions:
+              - condition: template
+                value_template: '{{ (state_attr(climate_entity_var, ''temperature'')
+                  | float(0)) == evening_comfort_temprature }}'
+            - service: climate.set_temperature
+              data:
+                temperature: !input evening_comfort_temprature
+              target:
+                entity_id: !input climate_entity
+          default:
+          - condition: not
+            conditions:
+            - condition: template
+              value_template: '{{ (state_attr(climate_entity_var, ''temperature'')
+                | float(0)) == evening_eco_temprature }}'
+          - service: climate.set_temperature
+            data:
+              temperature: !input evening_eco_temprature
+            target:
+              entity_id: !input climate_entity
+      default:
+      - condition: not
+        conditions:
+        - condition: template
+          value_template: '{{ (state_attr(climate_entity_var, ''temperature'') | float(0))
+            == evening_eco_temprature }}'
+      - service: climate.set_temperature
+        data:
+          temperature: !input evening_eco_temprature
+        target:
+          entity_id: !input climate_entity
+  - conditions:
+    - condition: time
+      after: !input time_night
+      before: !input time_morning
+    sequence:
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ night_comfort_checker_boolean != none }}'
+        sequence:
+        - choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ states[night_comfort_checker_boolean].state == ''on''
+                }}'
+            sequence:
+            - condition: not
+              conditions:
+              - condition: template
+                value_template: '{{ (state_attr(climate_entity_var, ''temperature'')
+                  | float(0)) == night_comfort_temprature }}'
+            - service: climate.set_temperature
+              data:
+                temperature: !input night_comfort_temprature
+              target:
+                entity_id: !input climate_entity
+          default:
+          - condition: not
+            conditions:
+            - condition: template
+              value_template: '{{ (state_attr(climate_entity_var, ''temperature'')
+                | float(0)) == night_eco_temprature }}'
+          - service: climate.set_temperature
+            data:
+              temperature: !input night_eco_temprature
+            target:
+              entity_id: !input climate_entity
+      default:
+      - condition: not
+        conditions:
+        - condition: template
+          value_template: '{{ (state_attr(climate_entity_var, ''temperature'') | float(0))
+            == night_eco_temprature }}'
+      - service: climate.set_temperature
+        data:
+          temperature: !input night_eco_temprature
+        target:
+          entity_id: !input climate_entity
+  default:
+  - condition: not
+    conditions:
+    - condition: template
+      value_template: '{{ (state_attr(climate_entity_var, ''temperature'') | float(0))
+        == eco_temprature }}'
+  - service: climate.set_temperature
+    data:
+      temperature: !input eco_temprature
+    target:
+      entity_id: !input climate_entity
